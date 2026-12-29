@@ -23,7 +23,8 @@ function tangent(base, neighbor, heading) {
   const { x, y, length } = base
   if (length < 1 || length > 450) return base
   const adjacent = neighbor && neighbor.length >= 1 && neighbor.length <= 300
-  // Nezakulacujeme ostré rohy ani obraty.
+  // Samotné GPS nedokládá průběh ostrého odbočení. Silniční stopa má
+  // vlastní krátké oblouky v roadGeometry.
   if (adjacent && x * neighbor.x + y * neighbor.y < 0.45 * length * neighbor.length) return base
 
   let dx, dy
@@ -88,6 +89,116 @@ export function baseGeometry(segment) {
     true,
   )
 }
+
+// Poslední měření může být jen pár centimetrů před křižovatkou.
+// Délku nájezdu proto omezují změny směru, nikoli počet bodů.
+function roadCorners(section) {
+  const distances = [0], corners = [{ end: 0 }]
+  const difference = (a, b) => Math.abs((b - a + 540) % 360 - 180)
+  let previous
+  for (let i = 1; i < section.length; i++) {
+    const a = section[i - 1], b = section[i]
+    const { meters, angle } = displacement(a.slice(1), b.slice(1))
+    const s = distances.at(-1)
+    distances.push(s + meters)
+    const connected = a[0] == null ? b[0] == null : b[0] != null && b[0] > a[0]
+    const heading = connected && meters > .01 ? angle : null
+    if (i > 1) {
+      const turn = previous == null || heading == null ? 180 : difference(previous, heading)
+      if (turn >= 150) {
+        // Stání, hranice časování ani otočení nepřekračujeme.
+        corners.push({ start: s, end: s })
+      } else if (turn >= 15) {
+        // Krátký háček (např. posun do pruhu při změně šířky silnice)
+        // posuzujeme podle směru před celým háčkem a po něm.
+        const last = corners.at(-1)
+        if (last.incoming != null && s - last.start <= 2.25) {
+          last.end = s
+          last.round = difference(last.incoming, heading) <= 130
+        } else {
+          corners.push({ start: s, end: s, incoming: previous, round: turn >= 30 && turn <= 130 })
+        }
+      }
+    }
+    previous = heading
+  }
+  corners.push({ start: distances.at(-1) })
+  return { distances, corners }
+}
+
+const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t)
+
+// Tečny v místě nájezdu a výjezdu míří přesně po sousedních ulicích.
+// Rozdělení kubické křivky v původních časech zachová i směr uvnitř oblouku.
+function roundTurn(rows, first, fractions, length, after) {
+  const last = rows.length - 1
+  const a = rows[first].slice(1), b = rows[last].slice(1)
+  const handle = (p, neighbor) => mix(p, neighbor, -length / (3 * displacement(p, neighbor).meters))
+  const u = handle(a, rows[first - 1].slice(1)), v = handle(b, after.slice(1))
+  const controls = []
+  let previous = a, tangent = u
+  for (let k = first + 1; k <= last; k++) {
+    const t = fractions[k - first], dt = t - fractions[k - first - 1]
+    const middle = mix(u, v, t)
+    const left = mix(mix(a, u, t), middle, t), right = mix(middle, mix(v, b, t), t)
+    const point = k === last ? b : mix(left, right, t)
+    if (k < last) rows[k] = [rows[k][0], ...point]
+    // Jedna třetina derivace v t je rozdíl pravého a levého bodu.
+    controls.push([mix(previous, tangent, dt), point.map((x, i) => x - dt * (right[i] - left[i]))])
+    previous = point
+    tangent = point.map((x, i) => x + right[i] - left[i])
+  }
+  return { first, last, controls }
+}
+
+// Mapa, přehrávač i výběr myší používají jediný tvar pro celou silniční stopu.
+export function roadGeometry(section) {
+  const { distances, corners } = roadCorners(section)
+  const rows = [], turns = []
+  let next = 0
+  function at(i, distance) {
+    const a = section[i], b = section[i + 1]
+    const f = (distance - distances[i]) / (distances[i + 1] - distances[i])
+    const time = a[0] == null ? null : a[0] + (b[0] - a[0]) * f
+    return [time, ...mix(a.slice(1), b.slice(1), f)]
+  }
+  for (const [j, corner] of corners.entries()) {
+    if (!corner.round) continue
+    const before = corners[j - 1], after = corners[j + 1]
+    // Při 90° má osmimetrový nájezd odchylku od nejbližší ulice nejvýše
+    // dva metry. Mezi blízkými odbočkami necháme kousek přímé spojnice.
+    const cut = Math.min(
+      8 - (corner.end - corner.start) / 2,
+      (corner.start - before.end) * (before.round ? .48 : .95),
+      (after.start - corner.end) * (after.round ? .48 : .95),
+    )
+    if (cut < .5) continue
+    const start = corner.start - cut, end = corner.end + cut
+    // Při shodě s měřením nevkládáme druhý bod se stejným časem.
+    const epsilon = .0001
+    while (distances[next] < start - epsilon) rows.push(section[next++])
+    const first = rows.length, fractions = [0]
+    rows.push(distances[next] <= start + epsilon ? section[next++] : at(next - 1, start))
+    while (distances[next] < end - epsilon) {
+      fractions.push((distances[next] - start) / (end - start))
+      rows.push(section[next++])
+    }
+    fractions.push(1)
+    rows.push(distances[next] <= end + epsilon ? section[next++] : at(next - 1, end))
+    turns.push(roundTurn(rows, first, fractions, end - start, section[next]))
+  }
+  while (next < section.length) rows.push(section[next++])
+  const points = rows.map(row => row.slice(1))
+  const curves = baseGeometry(points)
+  for (const { first, last, controls } of turns) {
+    // Okolní přímky nesmějí začít zatáčet proti směru oblouku.
+    curves[first - 1][1] = mix(points[first - 1], points[first], 2 / 3)
+    for (const [i, pair] of controls.entries()) curves[first + i] = pair
+    curves[last][0] = mix(points[last], points[last + 1], 1 / 3)
+  }
+  return { rows, points, curves }
+}
+
 export function cubic(a, u, v, b, t) {
   // Shodné souřadnice mají zůstat přesně stejné i mezi snímky.
   if (a === b && u === a && v === a) return a
@@ -97,6 +208,19 @@ export function cubic(a, u, v, b, t) {
 export function interpolate(a, b, curve, t) {
   if (!curve) return [a[1], a[2]]
   return [0, 1].map((k) => cubic(a[k + 1], curve[0][k], curve[1][k], b[k + 1], t))
+}
+
+// Derivace stejné Bézierovy křivky, po které se pohybuje značka.
+export function curveHeading(a, b, curve, t, minimum = 0.5) {
+  if (!curve) return undefined
+  const [u, v] = curve
+  const r = 1 - t
+  const delta = (k) =>
+    r * r * (u[k] - a[k + 1]) + 2 * r * t * (v[k] - u[k]) + t * t * (b[k + 1] - v[k])
+  const east = delta(1) * Math.cos((a[1] * Math.PI) / 180)
+  const north = delta(0)
+  if (Math.hypot(east, north) * 333960 < minimum) return undefined
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360
 }
 
 // Přímé úseky mají řídicí body přesně v třetinách spojnice. Samotné

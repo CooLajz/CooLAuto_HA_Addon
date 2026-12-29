@@ -1,4 +1,7 @@
-import { MAX_GAP, MAX_REPLAY_GAP, MAX_ESTIMATE_SPEED, meanSpeed, displacement, lastAtOrBefore } from "./geometry.js";
+import {
+  MAX_GAP, MAX_REPLAY_GAP, MAX_ESTIMATE_SPEED, meanSpeed, displacement, lastAtOrBefore,
+  curveHeading, interpolate,
+} from "./geometry.js";
 export { MAX_GAP, MAX_REPLAY_GAP };
 
 // Časy měření jsou v UTC. Převod na místní čas patří až do popisků.
@@ -120,7 +123,14 @@ function speedLine(points, from, to) {
   };
 }
 
-function pathPosition({ points, fractions }, fraction) {
+function pathPosition({ points, fractions, curve }, fraction) {
+  if (curve) {
+    const a = [null, ...points[0]], b = [null, ...points.at(-1)];
+    return {
+      point: interpolate(a, b, curve, fraction),
+      heading: curveHeading(a, b, curve, fraction, .001),
+    };
+  }
   let i = 1;
   // V samotném vrcholu už vozidlo míří po následujícím úseku.
   while (i < points.length - 1 && fractions[i] <= fraction) i++;

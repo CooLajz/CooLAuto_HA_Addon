@@ -49,6 +49,8 @@ Pro ruční konfiguraci přidejte nejprve jednu kartu v editoru a zkopírujte z 
 
 Od verze 0.2.1 můžete v **Knize jízd** přepnout původní trasu na vyhlazenou tlačítkem s křivkou vpravo na mapě. Funguje i v zobrazení přes celé okno. Modré tlačítko označuje zapnutou volbu. Přepnutím se zachová čas přehrávání i výběr v grafu. Přerušované spojnice u startu a cíle slouží jen k orientaci.
 
+Při odbočování na křižovatce se vyhlazená trasa zaoblí podle směru obou ulic. Značka vozu se během přehrávání natáčí podle oblouku i na šedých úsecích bez naměřené rychlosti. Původní polohy, časy měření a statistiky zůstávají beze změny.
+
 Chcete-li vyhlazenou trasu používat při otevření nástěnky, zapněte v editoru karty **Vyhladit trasu podle silnic OSM při otevření**. V ruční konfiguraci odpovídá této volbě `smooth_route: true`. Výchozí hodnota je `false`. Tlačítko na mapě dočasně přepíná pohled pro propojené karty daného vozu bez změny uloženého nastavení.
 
 Silniční stopu připravuje CooL Auto po dokončení jízdy pomocí OSRM. Zpracování vyžaduje dostupná data pro dané území. Pokud server stopu neposkytne, karta ponechá původní trasu. U spojené jízdy je vyžadována stopa pro každou část. Probíhající jízda zobrazuje zaznamenané body. Home Assistant nepotřebuje vlastní silniční databázi ani přístup k OSRM.

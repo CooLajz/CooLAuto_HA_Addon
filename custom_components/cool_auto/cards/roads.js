@@ -1,5 +1,5 @@
 import {
-  MAX_GAP, baseGeometry, interpolate, isStraight, displacement, lastAtOrBefore, replayRoad,
+  MAX_GAP, roadGeometry, interpolate, isStraight, displacement, lastAtOrBefore, replayRoad,
 } from "./geometry.js";
 import {
   gpsPoint, positionAt, estimateSpeedGaps, speedGaps, timeline, measuredPeak,
@@ -9,8 +9,8 @@ function valid(point) {
   return Array.isArray(point) && gpsPoint({ latitude: point[0], longitude: point[1] });
 }
 
-// Mapa, výběr myší i přehrávač HA pracují s lomenými čarami. Pouze oblouky
-// rozdělíme na jemnější úseky se zachováním časových podílů.
+// Pro čáru na mapě a výběr myší rozdělíme oblouky na kratší úseky.
+// Přehrávač má k dispozici i přesnou křivku pro plynulé natočení vozu.
 function arc(from, to, curve) {
   const steps = isStraight(from, to, curve) ? 1 : 8;
   const points = [from.slice(1)], fractions = [0];
@@ -21,6 +21,27 @@ function arc(from, to, curve) {
   points.push(to.slice(1));
   fractions.push(1);
   return { points, fractions };
+}
+
+// Odhad počítáme z původních vzdáleností. Dílčí úseky oblouku mohou
+// být kratší než práh, pod kterým považujeme pohyb GPS za šum.
+function roadEstimates(sections, gaps) {
+  if (!gaps.length) return [];
+  const positions = [];
+  for (const section of sections) {
+    let last;
+    for (const [time, lat, lon] of section) {
+      if (time == null) {
+        last = undefined;
+        continue;
+      }
+      const point = [lat, lon];
+      if (last && time - last.time > MAX_GAP) last.path = displacement(last.point, point);
+      last = { time, point, breakBefore: !last };
+      positions.push(last);
+    }
+  }
+  return estimateSpeedGaps(positions, gaps);
 }
 
 // Geometrii ani rychlost neodvozujeme z mapových dlaždic. Časované vrcholy
@@ -40,12 +61,12 @@ export function roadDetail(road, data, fmc) {
   const estimates = [];
   const { segments: sections } = replayRoad(road, data.samples, estimates);
   const positions = [], segments = [], lines = [];
-  for (const section of sections) {
+  for (const source of sections) {
+    const { rows: section, points, curves } = roadGeometry(source);
     const path = [];
-    const curves = baseGeometry(section.map((row) => row.slice(1)));
     let previous;
-    for (const [i, [time, lat, lon]] of section.entries()) {
-      const point = [lat, lon];
+    for (const [i, [time]] of section.entries()) {
+      const point = points[i];
       const edge = i && arc(section[i - 1], section[i], curves[i - 1]);
       if (edge) path.push(...edge.points.slice(1));
       else path.push(point);
@@ -63,7 +84,8 @@ export function roadDetail(road, data, fmc) {
         if (meters > 0) last.heading = angle;
         position.heading = last.heading;
         // I delší přejezd má doloženou cestu pouze uvnitř jedné sekce.
-        if (edge.points.length > 2 || time - last.time > MAX_GAP) last.path = { ...edge, meters };
+        if (edge.points.length > 2 || time - last.time > MAX_GAP)
+          last.path = { ...edge, meters, curve: curves[i - 1] };
       }
       positions.push(position);
       const index = lastAtOrBefore(data.samples, time);
@@ -89,7 +111,7 @@ export function roadDetail(road, data, fmc) {
     const p = positionAt(positions, s.time);
     return p ? { ...s, mapPoint: p.point, heading: p.heading } : s;
   });
-  for (const span of estimateSpeedGaps(positions, speedGaps(data.samples)))
+  for (const span of roadEstimates(sections, speedGaps(data.samples)))
     if (!estimates.some((s) => s.start < span.end && s.end > span.start)) estimates.push(span);
   estimates.sort((a, b) => a.start - b.start);
   return { segments, connectors, positions, route, samples, lines, estimates, speedPeak: measuredPeak(samples) };

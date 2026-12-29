@@ -165,9 +165,11 @@ test("Karta HA použije časovanou stopu serveru včetně tunelu a původní mě
   };
   const raw = structuredClone(trip);
   const ha = journeyDetail([detailOf(trip)], true);
-  assert.deepEqual(ha.positions.map((p) => [Math.round(p.time), ...p.point]), [
-    [0, ...start], [5000, ...a], [40872, ...bend], [135000, ...b], [140000, ...end],
-  ]);
+  assert.deepEqual(ha.positions.map((p) => Math.round(p.time)), [0, 5000, 40012, 40872, 41731, 135000, 140000]);
+  assert.deepEqual([0, 1, 5, 6].map((i) => ha.positions[i].point), [start, a, b, end]);
+  const apex = positionAt(ha.positions, 40872);
+  assert.ok(apex.point[0] < bend[0] && apex.point[1] > bend[1]);
+  assert.ok(Math.abs(apex.heading - 45) < .1);
   assert.deepEqual(ha.connectors, trip.road.connectors);
   assert.deepEqual(ha.route[0], trip.road.start);
   assert.deepEqual(ha.segments[0][0], start);
@@ -206,4 +208,48 @@ test("Vyhlazení OSM zachová pauzy, části bez silnice a nečasovaný archiv",
     road: { segments: [[[null, ...a], [null, ...b]]] } });
   assert.equal(journeyDetail([archive], true).positions.length, 0);
   assert.equal(journeyDetail([archive], true).segments[0].length, 2);
+});
+
+test("Karta HA natáčí vůz plynule po oblouku a zachová naměřené rychlosti", async () => {
+  const { positionAt } = await import("../custom_components/cool_auto/cards/measurements.js");
+  const a = [48.9998, 16], p = [49, 16], b = [49, 16.0003];
+  const rows = [[0, ...a], [4000, ...p], [8000, ...b]];
+  const trip = detailOf({
+    start: 0, end: 8000, key: "0.1",
+    points: rows.map((row, i) => [...row, [24, 16, 20][i]]),
+    road: { start: a, end: b, segments: [rows] },
+  });
+  const raw = journeyDetail([trip]);
+  const ha = journeyDetail([trip], true);
+  assert.deepEqual(ha.samples.map((s) => s.v), raw.samples.map((s) => s.v));
+  assert.deepEqual(ha.lines.flatMap((line, i) => line.points.slice(i ? 1 : 0)), ha.segments[0]);
+  const apex = positionAt(ha.positions, 4000);
+  assert.ok(Math.abs(apex.heading - 45) < .001);
+  assert.ok(apex.point[0] < 49 && apex.point[1] > 16);
+  assert.deepEqual(ha.samples.find(s => s.time === 4000).mapPoint, apex.point);
+  let previous = 0;
+  for (let time = 0; time <= 8000; time += 20) {
+    const { heading } = positionAt(ha.positions, time);
+    assert.ok(heading >= previous - .001 && heading - previous < 1);
+    previous = heading;
+  }
+  assert.equal(previous, 90);
+  assert.deepEqual(positionAt(ha.positions, 4000), apex);
+  assert.deepEqual(journeyDetail([trip]), raw);
+});
+
+test("Krátké díly oblouku nevytvoří falešnou nulu v odhadu rychlosti", () => {
+  const x = 111320 * Math.cos(49 * Math.PI / 180);
+  const a = [49 - 175 / 111320, 16], b = [49, 16 + 175 / x];
+  const trip = detailOf({
+    start: 0, end: 70000, key: "0.1",
+    measurements: [[0, 18, ...a, 3], [70000, 18, ...b, 3]],
+    road: { start: a, end: b, segments: [[
+      [0, ...a], [34000, 49 - 5 / 111320, 16], [35000, 49, 16],
+      [36000, 49, 16 + 5 / x], [70000, ...b],
+    ]] },
+  });
+  const ha = journeyDetail([trip], true);
+  assert.deepEqual(ha.estimates, [{ start: 0, end: 70000, v: 18 }]);
+  assert.equal(ha.lines.length, 0);
 });
