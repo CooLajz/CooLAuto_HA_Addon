@@ -1,0 +1,18 @@
+{
+  "domain": "cool_auto",
+  "name": "CooL Auto",
+  "after_dependencies": ["frontend", "http"],
+  "categories": ["vehicles_transport.cars_evs"],
+  "codeowners": [
+    "@CooLajz"
+  ],
+  "config_flow": true,
+  "connectivity": ["cloud"],
+  "dependencies": ["websocket_api"],
+  "documentation": "https://github.com/CooLajz/CooLAuto_HA_Addon#readme",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/CooLajz/CooLAuto_HA_Addon/issues",
+  "requirements": [],
+  "version": "0.2.1"
+}

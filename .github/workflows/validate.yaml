@@ -1,0 +1,67 @@
+name: Ověření integrace
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hacs:
+    name: HACS · vlastní integrace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main
+        with:
+          category: integration
+          comment: "false"
+
+  hassfest:
+    name: Home Assistant · Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+
+  cards:
+    name: Karty nástěnky
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Kontrola modulů a testy karet
+        run: |
+          for file in custom_components/cool_auto/cards/*.js; do node --check "$file"; done
+          node --test tests/*.mjs
+
+  core:
+    name: Home Assistant Core · ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [minimum, "2026.11.0", stable]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Instalace Home Assistantu
+        run: |
+          version="${{ matrix.version }}"
+          if [[ "$version" == minimum ]]; then version=$(jq -er .homeassistant hacs.json); fi
+          requirement=homeassistant
+          if [[ "$version" != stable ]]; then requirement="homeassistant==$version"; fi
+          python -m pip install "$requirement"
+      - name: Testy integrace
+        run: python -m unittest discover -s tests -v

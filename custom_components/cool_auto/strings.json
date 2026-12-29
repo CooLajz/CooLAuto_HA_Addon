@@ -1,0 +1,53 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to CooL Auto",
+        "description": "Sign in with your CooL Auto account. Only vehicles shared with Home Assistant are available. The trip log also requires history access.",
+        "data": {
+          "url": "Server URL",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Sign in with your CooL Auto account. Only vehicles shared with Home Assistant are available. The trip log also requires history access.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Connection settings",
+        "description": "Sign in with your CooL Auto account. Only vehicles shared with Home Assistant are available. The trip log also requires history access.",
+        "data": {
+          "url": "Server URL",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to CooL Auto.",
+      "invalid_url": "Enter an HTTPS origin without a path, query or login details.",
+      "invalid_auth": "Check the username and password.",
+      "wrong_account": "Sign in with the original account.",
+      "no_vehicles": "No vehicles are shared with Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Account already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Card access",
+        "description": "Administrators always have access. Selected users can view locations and all available history for every vehicle on this account.",
+        "data": {
+          "users": "Additional Home Assistant users"
+        }
+      }
+    }
+  }
+}

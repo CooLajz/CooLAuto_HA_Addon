@@ -1,0 +1,53 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojení k CooL Auto",
+        "description": "Přihlaste se účtem CooL Auto. Karty čtou pouze vozidla s oprávněním pro Home Assistant. Pro knihu jízd potřebujete také přístup k historii.",
+        "data": {
+          "url": "Adresa serveru",
+          "username": "Uživatelské jméno",
+          "password": "Heslo"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Obnovení přihlášení",
+        "description": "Přihlaste se účtem CooL Auto. Karty čtou pouze vozidla s oprávněním pro Home Assistant. Pro knihu jízd potřebujete také přístup k historii.",
+        "data": {
+          "username": "Uživatelské jméno",
+          "password": "Heslo"
+        }
+      },
+      "reconfigure": {
+        "title": "Nastavení připojení",
+        "description": "Přihlaste se účtem CooL Auto. Karty čtou pouze vozidla s oprávněním pro Home Assistant. Pro knihu jízd potřebujete také přístup k historii.",
+        "data": {
+          "url": "Adresa serveru",
+          "username": "Uživatelské jméno",
+          "password": "Heslo"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "K serveru CooL Auto se nelze připojit.",
+      "invalid_url": "Zadejte adresu HTTPS bez cesty, parametrů a přihlašovacích údajů.",
+      "invalid_auth": "Zkontrolujte uživatelské jméno a heslo.",
+      "wrong_account": "Použijte původní účet CooL Auto.",
+      "no_vehicles": "K účtu není připojené žádné vozidlo s oprávněním pro Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Tento účet již máte připojený."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Přístup ke kartám",
+        "description": "Správci Home Assistantu mají přístup vždy. Vybraní uživatelé uvidí také polohu a veškerou dostupnou historii všech vozidel připojeného účtu.",
+        "data": {
+          "users": "Další uživatelé Home Assistantu"
+        }
+      }
+    }
+  }
+}
