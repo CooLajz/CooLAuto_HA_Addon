@@ -18,6 +18,7 @@ if find_spec("homeassistant"):
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers.translation import async_get_translations
     from homeassistant.setup import async_setup_component
 
     import voluptuous as vol  # isort: skip
@@ -261,6 +262,56 @@ class OnlineCards(IsolatedAsyncioTestCase):
         entity_id = self.registry()["2:gps"]
         self.assertEqual(self.hass.states.get(entity_id).state, "home")
         self.assertEqual(self.calls[start:], [("GET", "ha/entities")])
+
+    async def test_localized_states(self):
+        sleep = {
+            "id": 21,
+            "label": "Režim spánku",
+            "code": "sleep_mode",
+            "kind": "state",
+            "unit": "",
+            "value": "3",
+        }
+        status = {
+            "id": 22,
+            "label": "Stav vozidla",
+            "code": "vehicle_status",
+            "kind": "state",
+            "unit": "",
+            "value": "Stopped",
+        }
+        self.payload["vehicles"] = [
+            {"id": 1, "name": "Auto", "tracker": False, "metrics": [sleep, status]}
+        ]
+        await self.refresh_entities()
+        ids = self.registry()
+        registry = er.async_get(self.hass)
+        translations = await async_get_translations(self.hass, "cs", "entity", [DOMAIN])
+
+        def display(metric):
+            entity_id = ids[f"1:metric:{metric['id']}"]
+            state = self.hass.states.get(entity_id)
+            entry = registry.async_get(entity_id)
+            self.assertEqual(entry.translation_key, metric["code"])
+            prefix = f"component.{DOMAIN}.entity.sensor.{entry.translation_key}.state."
+            return translations.get(prefix + state.state, state.state)
+
+        self.assertEqual(display(sleep), "Hluboký spánek online")
+        self.assertEqual(display(status), "Stojí")
+        self.assertEqual(self.hass.states.get(ids["1:metric:21"]).state, "3")
+        self.assertEqual(
+            self.hass.states.get(ids["1:metric:22"]).attributes["raw_value"], "Stopped"
+        )
+        sleep["value"] = "0"
+        status["value"] = "Driving"
+        await self.refresh_entities()
+        self.assertEqual(display(sleep), "Aktivní")
+        self.assertEqual(display(status), "Jede")
+        status["value"] = "NewStatus"
+        sleep["value"] = None
+        await self.refresh_entities()
+        self.assertEqual(display(status), "NewStatus")
+        self.assertEqual(display(sleep), "unavailable")
 
     async def test_selected_entities(self):
         voltage = {

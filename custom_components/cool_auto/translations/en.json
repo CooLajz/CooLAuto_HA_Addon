@@ -49,5 +49,33 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "sleep_mode": {
+        "state": {
+          "0": "Active",
+          "1": "GPS sleep",
+          "2": "Deep sleep",
+          "3": "Online deep sleep",
+          "4": "Ultra deep sleep"
+        }
+      },
+      "vehicle_status": {
+        "state": {
+          "stopped": "Stopped",
+          "parked": "Parked",
+          "driving": "Driving",
+          "moving": "Moving",
+          "idling": "Idling",
+          "offline": "Offline"
+        },
+        "state_attributes": {
+          "raw_value": {
+            "name": "Original value"
+          }
+        }
+      }
+    }
   }
 }

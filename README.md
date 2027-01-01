@@ -39,6 +39,8 @@ Od verze 0.3.0 integrace vytvoří pro každý přístupný vůz samostatné za�
 3. Pro běžnou mapu a zóny HA otevřete u vozu **Home Assistant** a zapněte **Zobrazovat vůz na mapě Home Assistantu**. Volba se uloží ihned. Ve výchozím stavu je vypnutá. Entita `device_tracker` používá poslední známou polohu GPS.
 4. Odškrtnutím odeberete příslušnou entitu z HA. Při výpadku spojení nebo chybějícím měření zůstane entita v registru jako nedostupná. Po obnovení spojení se uplatní aktuální výběr.
 
+Od verze 0.3.1 se režim spánku a stav vozidla zobrazují v jazyce rozhraní HA. Například v češtině uvidíte „Hluboký spánek online“ a „Stojí“. V automatizacích používejte interní hodnoty. U režimu spánku zůstávají kódy `0` až `4`. U stavu vozidla se známé hodnoty zapisují malými písmeny, například `stopped` místo `Stopped`. Původní údaj najdete v atributu `raw_value`.
+
 Výběr platí pro daný účet a vůz. Přístup k entitám včetně polohy a uchování jejich historie řídí Home Assistant. Omezení uživatelů v nastavení karet se vztahuje pouze na karty. Odstranění entity nemaže starší záznamy historie HA ani data v CooL Auto.
 
 ## Karty

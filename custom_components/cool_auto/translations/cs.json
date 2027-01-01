@@ -49,5 +49,33 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "sleep_mode": {
+        "state": {
+          "0": "Aktivní",
+          "1": "Spánek GPS",
+          "2": "Hluboký spánek",
+          "3": "Hluboký spánek online",
+          "4": "Velmi hluboký spánek"
+        }
+      },
+      "vehicle_status": {
+        "state": {
+          "stopped": "Stojí",
+          "parked": "Zaparkováno",
+          "driving": "Jede",
+          "moving": "V pohybu",
+          "idling": "Volnoběh",
+          "offline": "Bez spojení"
+        },
+        "state_attributes": {
+          "raw_value": {
+            "name": "Původní hodnota"
+          }
+        }
+      }
+    }
   }
 }
