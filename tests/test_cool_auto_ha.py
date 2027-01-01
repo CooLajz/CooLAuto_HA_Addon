@@ -16,6 +16,8 @@ if find_spec("homeassistant"):
     from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
     from homeassistant.config_entries import ConfigEntryState
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
     from homeassistant.setup import async_setup_component
 
     import voluptuous as vol  # isort: skip
@@ -44,6 +46,7 @@ class CardAssets(TestCase):
 class OnlineCards(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.calls = []
+        self.payload = {"account_id": 9, "complete": True, "vehicles": []}
         self.logins = 0
         self.cookie = None
         self.password = secrets.token_urlsafe(18)
@@ -79,9 +82,13 @@ class OnlineCards(IsolatedAsyncioTestCase):
             "elevation": 200,
         }
         # Každý test má vlastní smyčku. Zeroconf nesmí sdílet instanci napříč testy.
-        self.enterContext(patch("homeassistant.components.zeroconf.install_multiple_zeroconf_catcher"))
+        self.enterContext(
+            patch("homeassistant.components.zeroconf.install_multiple_zeroconf_catcher")
+        )
         http = {"server_host": "127.0.0.1", "server_port": unused_port()}
-        await bootstrap.async_from_config_dict({"homeassistant": settings, "http": http}, hass)
+        await bootstrap.async_from_config_dict(
+            {"homeassistant": settings, "http": http}, hass
+        )
         self.addAsyncCleanup(hass.async_stop, force=True)
         await hass.async_start()
         await hass.async_block_till_done()
@@ -116,6 +123,10 @@ class OnlineCards(IsolatedAsyncioTestCase):
         if path == "logout":
             self.cookie = None
             return web.json_response(None)
+        if path == "ha/entities":
+            if self.payload is None:
+                raise web.HTTPServiceUnavailable
+            return web.json_response(self.payload)
         if path == "me":
             return web.json_response(
                 {"id": 9, "username": "test", "role": "admin", "vehicles": self.cars}
@@ -178,7 +189,8 @@ class OnlineCards(IsolatedAsyncioTestCase):
         )
         self.assertEqual(flow["type"], "form")
         self.assertEqual(
-            next(key.default() for key in flow["data_schema"].schema if key == "url"), ""
+            next(key.default() for key in flow["data_schema"].schema if key == "url"),
+            "",
         )
         self.hass.config_entries.flow.async_abort(flow["flow_id"])
         edit = await self.hass.config_entries.flow.async_init(
@@ -218,6 +230,160 @@ class OnlineCards(IsolatedAsyncioTestCase):
         self.assertFalse(self.hass.services.async_services().get(DOMAIN))
         # Core vytváří vlastní senzory zálohování již při spuštění.
         self.assertFalse(set(self.hass.states.async_entity_ids()) - self.before_setup)
+
+    async def refresh_entities(self):
+        await self.entry.runtime_data.coordinator.async_refresh()
+        await self.hass.async_block_till_done()
+
+    def registry(self):
+        return {
+            entry.unique_id.removeprefix(self.entry.entry_id + ":"): entry.entity_id
+            for entry in er.async_entries_for_config_entry(
+                er.async_get(self.hass), self.entry.entry_id
+            )
+        }
+
+    async def test_polling_with_no_cards_or_entities(self):
+        self.payload["vehicles"] = [
+            {
+                "id": 2,
+                "name": "Auto",
+                "tracker": True,
+                "metrics": [],
+                "position": {"lat": 50, "lon": 14},
+            }
+        ]
+        start = len(self.calls)
+        async with asyncio.timeout(12):
+            while "2:gps" not in self.registry():
+                await asyncio.sleep(0.1)
+        await self.hass.async_block_till_done()
+        entity_id = self.registry()["2:gps"]
+        self.assertEqual(self.hass.states.get(entity_id).state, "home")
+        self.assertEqual(self.calls[start:], [("GET", "ha/entities")])
+
+    async def test_selected_entities(self):
+        voltage = {
+            "id": 11,
+            "label": "Napětí",
+            "code": "voltage_v",
+            "kind": "number",
+            "unit": "V",
+            "value": 0,
+        }
+        moving = {
+            "id": 12,
+            "label": "Pohyb",
+            "code": "movement",
+            "kind": "boolean",
+            "unit": "",
+            "value": False,
+        }
+        status = {
+            "id": 13,
+            "label": "Stav",
+            "code": "vehicle_status",
+            "kind": "state",
+            "unit": "",
+            "value": "OK",
+        }
+        first = {
+            "id": 1,
+            "name": "Auto",
+            "tracker": False,
+            "metrics": [voltage, moving],
+        }
+        other = {"id": 2, "name": "Druhé", "tracker": False, "metrics": [status]}
+        self.payload["vehicles"] = [first, other]
+        await self.refresh_entities()
+        ids = self.registry()
+        self.assertEqual(set(ids), {"1:metric:11", "1:metric:12", "2:metric:13"})
+        sensor, binary = ids["1:metric:11"], ids["1:metric:12"]
+        get = self.hass.states.get
+        self.assertTrue(sensor.startswith("sensor."))
+        self.assertTrue(binary.startswith("binary_sensor."))
+        self.assertEqual(get(sensor).state, "0")
+        self.assertEqual(get(sensor).attributes["unit_of_measurement"], "V")
+        self.assertEqual(get(binary).state, "off")
+        self.assertEqual(get(ids["2:metric:13"]).state, "OK")
+        self.assertEqual(
+            len(
+                dr.async_entries_for_config_entry(
+                    dr.async_get(self.hass), self.entry.entry_id
+                )
+            ),
+            2,
+        )
+        voltage["value"] = 12.6
+        moving["value"] = True
+        first.update(tracker=True, position={"lat": 49.1, "lon": 16.5, "accuracy": 8})
+        await self.refresh_entities()
+        self.assertEqual(get(sensor).state, "12.6")
+        self.assertEqual(get(binary).state, "on")
+        gps = self.registry()["1:gps"]
+        self.assertTrue(gps.startswith("device_tracker."))
+        self.assertEqual(get(gps).attributes["source_type"], "gps")
+        self.assertEqual(get(gps).attributes["latitude"], 49.1)
+        self.assertEqual(get(gps).attributes["longitude"], 16.5)
+        self.assertEqual(get(gps).attributes["gps_accuracy"], 8)
+        first["position"] = None
+        moving["value"] = None
+        await self.refresh_entities()
+        self.assertEqual(get(gps).state, "unavailable")
+        self.assertEqual(get(binary).state, "unavailable")
+        self.assertNotIn("latitude", get(gps).attributes)
+        first["metrics"] = [moving]
+        first["tracker"] = False
+        await self.refresh_entities()
+        self.assertIsNone(get(sensor))
+        self.assertIsNone(get(gps))
+        self.assertEqual(set(self.registry()), {"1:metric:12", "2:metric:13"})
+        first.update(tracker=True, position={"lat": 49.2, "lon": 16.55})
+        await self.refresh_entities()
+        self.assertEqual(get(self.registry()["1:gps"]).attributes["latitude"], 49.2)
+        self.payload["vehicles"] = [other]
+        await self.refresh_entities()
+        self.assertEqual(self.registry(), {"2:metric:13": ids["2:metric:13"]})
+        self.assertEqual(
+            len(
+                dr.async_entries_for_config_entry(
+                    dr.async_get(self.hass), self.entry.entry_id
+                )
+            ),
+            1,
+        )
+        self.assertFalse(any(path.startswith("vehicles/") for _, path in self.calls))
+
+    async def test_incomplete_and_offline(self):
+        valid = {
+            "id": 1,
+            "name": "Auto",
+            "tracker": True,
+            "metrics": [],
+            "position": {"lat": 0, "lon": 0},
+        }
+        self.payload["vehicles"] = [valid]
+        good = self.payload
+        await self.refresh_entities()
+        gps = self.registry()["1:gps"]
+        for self.payload in (
+            None,
+            {},
+            dict(good, complete=False, vehicles=[]),
+            dict(good, vehicles=[{"id": 2}]),
+        ):
+            await self.refresh_entities()
+            self.assertEqual(self.registry(), {"1:gps": gps})
+            self.assertEqual(self.hass.states.get(gps).state, "unavailable")
+        self.payload = good
+        await self.refresh_entities()
+        self.assertEqual(self.hass.states.get(gps).attributes["latitude"], 0)
+        await self.hass.config_entries.async_unload(self.entry.entry_id)
+        self.payload["vehicles"] = []
+        await self.hass.config_entries.async_setup(self.entry.entry_id)
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.registry(), {})
+        self.assertIsNone(self.hass.states.get(gps))
 
     async def test_session(self):
         await self.client.state(1)
@@ -291,7 +457,9 @@ class OnlineCards(IsolatedAsyncioTestCase):
         self.assertNotIn("road", await self.ws(self.user, "detail", key="1.2"))
         matched = await self.ws(self.user, "detail", key="1.2", roads=True)
         self.assertEqual(matched["road"]["segments"][0][1][0], 2)
-        self.assertEqual(await self.ws(self.user, "detail", car=2, key="1.2", roads=True), "denied")
+        self.assertEqual(
+            await self.ws(self.user, "detail", car=2, key="1.2", roads=True), "denied"
+        )
         self.assertEqual((await self.ws(self.user, "state", car=2))["trips"], False)
         self.assertEqual(await self.ws(self.user, "detail", car=2, key="1.2"), "denied")
         self.assertEqual(await self.ws(self.user, "state", car=3), "denied")

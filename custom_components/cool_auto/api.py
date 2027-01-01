@@ -141,6 +141,14 @@ class Client:
                 self._cookie = None
             self.session.detach()
 
+    async def entities(self):
+        data = await self._read("ha/entities")
+        if type(data.get("account_id")) is not int:
+            raise ServerError
+        if data["account_id"] != self._account:
+            raise LoginError
+        return data
+
     async def vehicles(self):
         profile = await self._read("me")
         account = profile.get("id")

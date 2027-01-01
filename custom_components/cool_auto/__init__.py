@@ -1,4 +1,4 @@
-"""CooL Auto – online karty bez entit, služeb nebo místního archivu."""
+"""CooL Auto – online karty a volitelné entity pro čtení."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -12,7 +12,7 @@ from homeassistant.components.http import (
     StaticPathConfig,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -20,7 +20,9 @@ from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_when_setup
 
 from .api import DOMAIN, Client, Denied, LoginError, ServerError
+from .coordinator import AutoCoordinator
 
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.DEVICE_TRACKER]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 TRIP = vol.Match(r"^(?:[ab]?[0-9]{1,15}\.[0-9]{1,19}|g[0-9a-f]{32})\Z")
 DATE = vol.Match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
@@ -76,10 +78,16 @@ async def async_setup_entry(hass, entry):
         await client.close()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
+    client.coordinator = AutoCoordinator(hass, entry)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Karty zůstávají dostupné i při dočasné nedostupnosti výběru entit.
+    await client.coordinator.async_refresh()
     return True
 
 
 async def async_unload_entry(hass, entry):
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     await entry.runtime_data.close()
     return True
 

@@ -30,6 +30,17 @@ Repozitář používá výchozí větev `main` bez vydání a tagů. Po kontrole
 
 Další informace najdete v [návodu k Marketplace](https://www.home-assistant.io/integrations/marketplace/) a v [dokumentaci HACS](https://www.hacs.xyz/docs/publish/start/#versions).
 
+## Senzory a poloha na mapě
+
+Od verze 0.3.0 integrace vytvoří pro každý přístupný vůz samostatné zařízení. Výběr se synchronizuje na pozadí přibližně každých pět sekund jedním dotazem za účet. Karty můžete mít zavřené. Stačí stávající přihlášení ke kompatibilnímu serveru CooL Auto.
+
+1. Na webu otevřete **Správa → Vozidla** a vyberte vůz.
+2. V **Katalogu senzorů** zaškrtněte hodnoty ve sloupci **Home Assistant** a zvolte **Uložit nastavení**. Číselné a textové údaje se zobrazí jako `sensor`, zapalování a pohyb jako `binary_sensor`. Výběr je nezávislý na sloupci **Historie**.
+3. Pro běžnou mapu a zóny HA otevřete u vozu **Home Assistant** a zapněte **Zobrazovat vůz na mapě Home Assistantu**. Volba se uloží ihned. Ve výchozím stavu je vypnutá. Entita `device_tracker` používá poslední známou polohu GPS.
+4. Odškrtnutím odeberete příslušnou entitu z HA. Při výpadku spojení nebo chybějícím měření zůstane entita v registru jako nedostupná. Po obnovení spojení se uplatní aktuální výběr.
+
+Výběr platí pro daný účet a vůz. Přístup k entitám včetně polohy a uchování jejich historie řídí Home Assistant. Omezení uživatelů v nastavení karet se vztahuje pouze na karty. Odstranění entity nemaže starší záznamy historie HA ani data v CooL Auto.
+
 ## Karty
 
 | Karta | Typ pro ruční konfiguraci | Co můžete zobrazit a ovládat |
@@ -58,9 +69,9 @@ Silniční stopu připravuje CooL Auto po dokončení jízdy pomocí OSRM. Zprac
 ## Oprávnění a uložení dat
 
 - Na serveru potřebujete pro daný vůz oprávnění **Home Assistant** a **Stav a aktuální poloha**. Pro historii, souhrny a doplnění již projeté části živé trasy potřebujete také **Knihu jízd**.
-- V Home Assistantu mají přístup správci. V nastavení integrace můžete vybrat další uživatele HA. Získají přístup ke všem vozům, které daný účet zpřístupňuje integraci, včetně povolené historie. Při změně adresy serveru je vyberte znovu.
+- Ke kartám mají v Home Assistantu přístup správci. V nastavení integrace můžete vybrat další uživatele HA. Získají přístup ke všem vozům, které daný účet zpřístupňuje integraci, včetně povolené historie. Při změně adresy serveru je vyberte znovu.
 - Home Assistant ukládá adresu, přihlašovací údaje a nastavení přístupu do konfigurace integrace. Chraňte také zálohy HA. Prohlížeč dostává data přes HA, heslo a relace CooL Auto zůstávají na straně HA. Po změně hesla obnovte přihlášení v integraci.
-- Integrace nevytváří senzory, sledovače polohy, služby ani vlastní databázi. Zónu může určit v prohlížeči podle již dostupných zón HA. Výběr jízdy, filtry a přehrávání nemění data auta na serveru.
+- Integrace nemá vlastní databázi ani služby pro úpravy vozidel. Výběr jízdy, filtry a přehrávání nemění data auta na serveru.
 
 ## Obnovování dat a omezení
 

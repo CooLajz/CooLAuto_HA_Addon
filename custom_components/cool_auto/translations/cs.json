@@ -43,7 +43,7 @@
     "step": {
       "init": {
         "title": "Přístup ke kartám",
-        "description": "Správci Home Assistantu mají přístup vždy. Vybraní uživatelé uvidí také polohu a veškerou dostupnou historii všech vozidel připojeného účtu.",
+        "description": "Správci Home Assistantu mají přístup vždy. Vybraní uživatelé uvidí také polohu a veškerou dostupnou historii všech vozidel připojeného účtu. Přístup k vybraným entitám řídí Home Assistant samostatně.",
         "data": {
           "users": "Další uživatelé Home Assistantu"
         }

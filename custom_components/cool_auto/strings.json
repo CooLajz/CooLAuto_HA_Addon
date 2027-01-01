@@ -43,7 +43,7 @@
     "step": {
       "init": {
         "title": "Card access",
-        "description": "Administrators always have access. Selected users can view locations and all available history for every vehicle on this account.",
+        "description": "Administrators always have access. Selected users can view locations and all available history for every vehicle on this account. Home Assistant controls access to the selected entities separately.",
         "data": {
           "users": "Additional Home Assistant users"
         }
